@@ -12,16 +12,28 @@
 #CFLAGS_msr_batch.o := -DDEBUG
 #CFLAGS_msr-smp.o := -DDEBUG
 
+#
+# UBUNTU NOTES
+#
+# 	warning: the compiler differs from the one used to build the kernel
+#	  The kernel was built by: x86_64-linux-gnu-gcc (Ubuntu 15.3.0-4ubuntu1) 15.3.0
+#	  You are using:           gcc (Ubuntu 15.3.0-4ubuntu1) 15.3.0
+#
+# 	Resolve by running
+#
+# 	make CC=x86_64-linux-gnu-gcc
+#
+
 KERNELVER ?= $(shell uname -r)
 
 obj-m += msr-safe.o
 msr-safe-objs := msr_entry.o msr_allowlist.o msr-smp.o msr_batch.o msr_version.o
 
 all: module msrsave/msrsave
-	make -C /lib/modules/$(KERNELVER)/build M=$(PWD) modules
 
+# Unset CONFIG_DEBUG_INFO_BTF_MODULES to silence harmless BPF messages.
 module:
-	make -C /lib/modules/$(KERNELVER)/build M=$(PWD) modules
+	make -C /lib/modules/$(KERNELVER)/build M=$(PWD) CONFIG_DEBUG_INFO_BTF_MODULES= modules
 
 clean:
 	make -C /lib/modules/$(KERNELVER)/build M=$(PWD) clean
