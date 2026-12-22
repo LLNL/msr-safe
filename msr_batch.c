@@ -1,4 +1,4 @@
-// Copyright 2011-2021 Lawrence Livermore National Security, LLC and other
+// Copyright 2012-2021 Lawrence Livermore National Security, LLC and other
 // msr-safe Project Developers. See the top-level COPYRIGHT file for
 // details.
 //
@@ -33,6 +33,7 @@
 #include "msr_safe.h"
 #include "msr-smp.h"
 #include "msr_allowlist.h"
+#include "msr_version.h"
 
 static struct class *cdev_class;
 static char cdev_created;
@@ -64,7 +65,7 @@ static int msrbatch_apply_allowlist(struct msr_batch_array *oa)
         {
             op->wmask = msr_allowlist_writemask(op->msr);
             /* Check for read-only case */
-            if (op->wmask == 0 && !op->isrdmsr)
+            if (op->wmask == 0 && (op->op & OP_WRITE))
             {
                 pr_debug("MSR %x is read-only\n", op->msr);
                 op->err = err = -EROFS;
@@ -101,10 +102,18 @@ static long msrbatch_ioctl(struct file *f, unsigned int ioc, unsigned long arg)
         return -EFAULT;
     }
 
-    if (koa.numops <= 0)
+    if (koa.numops == 0)
     {
         pr_debug("Invalid # of ops %d\n", koa.numops);
         return -EINVAL;
+    }
+
+    if ( ((koa.version >> 16) & 0xff) != MSR_SAFE_VERSION_MAJOR ){
+	pr_debug("Version mismatch: loaded is %d, requested is %d\n",
+			MSR_SAFE_VERSION_MAJOR,
+			(koa.version >> 16) & 0xff
+	);
+	return -ENOPROTOOPT;
     }
 
     uops = koa.ops;

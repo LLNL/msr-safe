@@ -44,6 +44,22 @@
 #include "msr_batch.h"
 #include "msr_allowlist.h"
 #include "msr_version.h"
+#include "msr_version.h"
+
+
+#if __GNUC__ >= 9 && LINUX_VERSION_CODE < KERNEL_VERSION(5,0,0)
+#undef module_init
+#define module_init(initfn) \
+    static inline initcall_t __maybe_unused __inittest(void) \
+    { return initfn; } \
+    int init_module(void) __attribute__((__copy__(initfn))) __attribute__((alias(#initfn)));
+#undef module_exit
+#define module_exit(exitfn) \
+    static inline exitcall_t __maybe_unused __exittest(void) \
+    { return exitfn; } \
+    void cleanup_module(void) __attribute__((__copy__(exitfn))) __attribute__((alias(#exitfn)));
+#endif
+
 
 static struct class *msr_class;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4,10,0)
@@ -62,6 +78,30 @@ module_param(mdev_msr_batch, int, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
 MODULE_PARM_DESC(mdev_msr_batch, "Major number for msr_batch (int).");
 module_param(mdev_msr_version, int, S_IRUSR | S_IWUSR | S_IRGRP | S_IROTH);
 MODULE_PARM_DESC(mdev_msr_version, "Major number for msr_version (int).");
+
+#include <linux/version.h>
+#include <asm/msr.h>
+
+/*
+ * Linux 7.2 drops the u32[2] rdmsr_safe_on_cpu()/wrmsr_safe_on_cpu().
+ * Route through rdmsrq_safe_on_cpu()/wrmsrq_safe_on_cpu().
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0)
+static inline int rdmsr_safe_on_cpu(unsigned int cpu, u32 msr_no, u32 *l, u32 *h)
+{
+    u64 q = 0;
+    int err = rdmsrq_safe_on_cpu(cpu, msr_no, &q);
+
+    *l = lower_32_bits(q);
+    *h = upper_32_bits(q);
+    return err;
+}
+
+static inline int wrmsr_safe_on_cpu(unsigned int cpu, u32 msr_no, u32 l, u32 h)
+{
+    return wrmsrq_safe_on_cpu(cpu, msr_no, ((u64)h << 32) | l);
+}
+#endif /* Linux 7.2+ */
 
 static loff_t msr_seek(struct file *file, loff_t offset, int orig)
 {
